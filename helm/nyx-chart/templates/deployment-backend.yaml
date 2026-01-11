@@ -1,0 +1,153 @@
+{{- if .Values.backend.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nyx.fullname" . }}-backend
+  labels:
+    {{- include "nyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "nyx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        {{- include "nyx.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backend
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "nyx.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: backend
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.backendTag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.port }}
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          env:
+            - name: NODE_ENV
+              value: {{ .Values.backend.env.NODE_ENV | quote }}
+            - name: PORT
+              value: {{ .Values.backend.port | quote }}
+            - name: CORS_ORIGIN
+              value: {{ .Values.backend.env.CORS_ORIGIN | quote }}
+            - name: REQUIRE_INTR_HEADER
+              value: {{ .Values.backend.env.REQUIRE_INTR_HEADER | quote }}
+            # Database
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: POSTGRES_URL
+            # JWT
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: JWT_SECRET
+            - name: SUPABASE_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: SUPABASE_JWT_SECRET
+                  optional: true
+            # Gemini API Keys
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: GEMINI_API_KEY_1
+            - name: GEMINI_API_KEY_2
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: GEMINI_API_KEY_2
+                  optional: true
+            - name: GEMINI_API_KEY_3
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: GEMINI_API_KEY_3
+                  optional: true
+            # n8n Webhook
+            - name: N8N_WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: N8N_WEBHOOK_URL
+                  optional: true
+            # MinIO connection
+            {{- if .Values.minio.enabled }}
+            - name: MINIO_ENDPOINT
+              value: "{{ include "nyx.fullname" . }}-minio:9000"
+            - name: MINIO_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: MINIO_ACCESS_KEY
+            - name: MINIO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: MINIO_SECRET_KEY
+            - name: MINIO_BUCKET
+              value: {{ .Values.minio.bucketName | quote }}
+            {{- end }}
+            # LLM Service
+            {{- if .Values.llm.enabled }}
+            - name: LLM_SERVICE_URL
+              value: "http://{{ include "nyx.fullname" . }}-llm:8000"
+            {{- end }}
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          volumeMounts:
+            - name: evidence-store
+              mountPath: /app/evidence_store
+      volumes:
+        - name: evidence-store
+          {{- if .Values.minio.enabled }}
+          emptyDir: {}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ include "nyx.fullname" . }}-evidence
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

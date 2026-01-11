@@ -1,0 +1,19 @@
+{{- if .Values.n8n.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nyx.fullname" . }}-n8n
+  labels:
+    {{- include "nyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: n8n
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5678
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "nyx.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: n8n
+{{- end }}

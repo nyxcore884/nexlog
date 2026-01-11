@@ -1,0 +1,79 @@
+{{- if .Values.n8n.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nyx.fullname" . }}-n8n
+  labels:
+    {{- include "nyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: n8n
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "nyx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: n8n
+  template:
+    metadata:
+      labels:
+        {{- include "nyx.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: n8n
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: n8n
+          image: n8nio/n8n:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5678
+              protocol: TCP
+          env:
+            - name: N8N_PORT
+              value: "5678"
+            - name: N8N_PROTOCOL
+              value: "http"
+            - name: N8N_HOST
+              value: "0.0.0.0"
+            - name: WEBHOOK_URL
+              value: "http://{{ include "nyx.fullname" . }}-n8n:5678"
+            - name: GENERIC_TIMEZONE
+              value: "UTC"
+            - name: N8N_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nyx.secretName" . }}
+                  key: N8N_ENCRYPTION_KEY
+                  optional: true
+            # Database for n8n
+            - name: DB_TYPE
+              value: "sqlite"
+            - name: DB_SQLITE_DATABASE
+              value: "/home/node/.n8n/database.sqlite"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5678
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 5678
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.n8n.resources | nindent 12 }}
+          volumeMounts:
+            - name: n8n-data
+              mountPath: /home/node/.n8n
+      volumes:
+        - name: n8n-data
+          emptyDir: {}
+{{- end }}

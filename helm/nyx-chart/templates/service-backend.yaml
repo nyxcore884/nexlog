@@ -1,0 +1,19 @@
+{{- if .Values.backend.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nyx.fullname" . }}-backend
+  labels:
+    {{- include "nyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.backend.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "nyx.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+{{- end }}

@@ -1,0 +1,54 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "nyx.fullname" . }}
+  labels:
+    {{- include "nyx.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.hostname }}
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.hostname }}
+      http:
+        paths:
+          # Backend API
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "nyx.fullname" . }}-backend
+                port:
+                  number: {{ .Values.backend.port }}
+          # n8n webhooks
+          {{- if .Values.n8n.enabled }}
+          - path: /webhook
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "nyx.fullname" . }}-n8n
+                port:
+                  number: 5678
+          {{- end }}
+          # MinIO console (optional)
+          {{- if .Values.minio.enabled }}
+          - path: /minio
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "nyx.fullname" . }}-minio
+                port:
+                  number: 9001
+          {{- end }}
+{{- end }}

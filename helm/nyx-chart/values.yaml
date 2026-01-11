@@ -1,0 +1,203 @@
+# =============================================================================
+# NYX Helm Chart Values
+# =============================================================================
+
+# Global settings
+replicaCount: 2
+namespace: nyx-staging
+
+# =============================================================================
+# Image Configuration
+# =============================================================================
+image:
+  repository: nyx/backend
+  backendTag: "latest"
+  visionTag: "latest"
+  llmTag: "latest"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# =============================================================================
+# Secrets Configuration
+# =============================================================================
+secretName: nyx-secret
+
+# Secret keys that must exist in the secret:
+#   - POSTGRES_URL
+#   - JWT_SECRET
+#   - SUPABASE_JWT_SECRET
+#   - GEMINI_API_KEY_1
+#   - GEMINI_API_KEY_2
+#   - GEMINI_API_KEY_3
+#   - N8N_WEBHOOK_URL
+#   - MINIO_ACCESS_KEY
+#   - MINIO_SECRET_KEY
+
+# =============================================================================
+# Backend Service
+# =============================================================================
+backend:
+  enabled: true
+  port: 8787
+  resources:
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+  env:
+    NODE_ENV: production
+    CORS_ORIGIN: "*"
+    REQUIRE_INTR_HEADER: "1"
+
+# =============================================================================
+# PostgreSQL (using Bitnami chart)
+# =============================================================================
+postgresql:
+  enabled: true
+  auth:
+    postgresPassword: ""  # Set via secret
+    database: nyx
+  persistence:
+    enabled: true
+    storageClass: "gp2"
+    size: 10Gi
+
+# =============================================================================
+# MinIO (S3-compatible storage)
+# =============================================================================
+minio:
+  enabled: true
+  bucketName: nyx-evidence
+  accessKey: ""  # Set via secret
+  secretKey: ""  # Set via secret
+  persistence:
+    enabled: true
+    size: 20Gi
+  resources:
+    limits:
+      cpu: "300m"
+      memory: "512Mi"
+
+# =============================================================================
+# Redis (caching/queues)
+# =============================================================================
+redis:
+  enabled: false
+  auth:
+    enabled: true
+    password: ""  # Set via secret
+
+# =============================================================================
+# LLM Service (vLLM/Triton)
+# =============================================================================
+llm:
+  enabled: true
+  modelName: "nemotron-4-4b-inst"
+  maxTokens: 128
+  temperature: 0.2
+  resources:
+    limits:
+      cpu: "1000m"
+      memory: "4Gi"
+      nvidia.com/gpu: "1"
+    requests:
+      cpu: "500m"
+      memory: "2Gi"
+
+# =============================================================================
+# Vision Service (TensorRT/ONNX)
+# =============================================================================
+vision:
+  enabled: false
+  resources:
+    limits:
+      cpu: "500m"
+      memory: "1Gi"
+      nvidia.com/gpu: "1"
+
+# =============================================================================
+# n8n Workflow Engine
+# =============================================================================
+n8n:
+  enabled: true
+  resources:
+    limits:
+      cpu: "300m"
+      memory: "256Mi"
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+
+# =============================================================================
+# Ingress Configuration (NGINX)
+# =============================================================================
+ingress:
+  enabled: true
+  className: nginx
+  hostname: nyx.example.com
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  tls:
+    enabled: true
+    secretName: nyx-tls
+
+# =============================================================================
+# RBAC Configuration
+# =============================================================================
+rbac:
+  enabled: true
+  permissions:
+    - role: Operator
+      routes:
+        - /api/v1/scan/create
+        - /api/v1/detections/*
+        - /api/v1/reconcile/session/*
+    - role: Supervisor
+      routes:
+        - /api/v1/reconcile/session/*
+        - /api/v1/reconcile/proposal/*
+        - /api/v1/approvals/*
+    - role: Admin
+      routes:
+        - /api/v1/admin/**
+        - /api/v1/**
+
+# =============================================================================
+# Service Account
+# =============================================================================
+serviceAccount:
+  create: true
+  name: nyx-backend
+  annotations: {}
+
+# =============================================================================
+# Pod Security
+# =============================================================================
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+
+# =============================================================================
+# Autoscaling
+# =============================================================================
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+
+# =============================================================================
+# Node Selection
+# =============================================================================
+nodeSelector: {}
+tolerations: []
+affinity: {}

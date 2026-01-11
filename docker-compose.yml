@@ -1,0 +1,201 @@
+# =============================================================================
+# NYX Development Stack - Docker Compose
+# =============================================================================
+#
+# This compose file provides a complete local development environment with:
+# - PostgreSQL 15 (database)
+# - MinIO (S3-compatible storage for evidence)
+# - Redis (caching/queues - optional)
+# - n8n (workflow automation - optional)
+# - NYX Backend (hot-reload enabled)
+#
+# Usage:
+#   docker compose up -d        # Start all services
+#   docker compose up -d db     # Start only database
+#   docker compose logs -f      # View logs
+#   docker compose down         # Stop all services
+#
+# =============================================================================
+
+version: "3.8"
+
+services:
+  # ===========================================================================
+  # PostgreSQL Database
+  # ===========================================================================
+  db:
+    image: postgres:15-alpine
+    container_name: nyx-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: nyx
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nyx-network
+
+  # ===========================================================================
+  # MinIO (S3-Compatible Storage)
+  # ===========================================================================
+  minio:
+    image: minio/minio:latest
+    container_name: nyx-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio123}
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # Console
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - nyx-network
+
+  # MinIO bucket initialization
+  minio-init:
+    image: minio/mc:latest
+    container_name: nyx-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set nyx http://minio:9000 minio ${MINIO_ROOT_PASSWORD:-minio123};
+        mc mb --ignore-existing nyx/nyx-evidence;
+        mc policy set download nyx/nyx-evidence;
+        echo 'MinIO bucket created successfully';
+      "
+    networks:
+      - nyx-network
+
+  # ===========================================================================
+  # Redis (Optional - for caching/queues)
+  # ===========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: nyx-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nyx-network
+    profiles:
+      - full # Only start with: docker compose --profile full up
+
+  # ===========================================================================
+  # n8n Workflow Engine (Optional)
+  # ===========================================================================
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: nyx-n8n
+    restart: unless-stopped
+    environment:
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_HOST=0.0.0.0
+      - WEBHOOK_URL=http://localhost:5678
+      - GENERIC_TIMEZONE=UTC
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-admin123}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/home/node/workflows:ro
+    networks:
+      - nyx-network
+    profiles:
+      - full # Only start with: docker compose --profile full up
+
+  # ===========================================================================
+  # NYX Backend (Development)
+  # ===========================================================================
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nyx-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 8787
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/nyx
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-in-production}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CORS_ORIGIN: http://localhost:3000
+      REQUIRE_INTR_HEADER: "0"
+      # MinIO configuration
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minio
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio123}
+      MINIO_BUCKET: nyx-evidence
+      MINIO_USE_SSL: "false"
+      # n8n webhook (if n8n is running)
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook
+    ports:
+      - "8787:8787"
+    volumes:
+      # Mount source for hot-reload
+      - ./src:/app/src:ro
+      - ./evidence_store:/app/evidence_store
+    networks:
+      - nyx-network
+    profiles:
+      - app # Start with: docker compose --profile app up
+
+  # ===========================================================================
+  # Development Backend (for npm run dev outside container)
+  # ===========================================================================
+  # If you prefer to run the backend locally with npm run dev,
+  # just use: docker compose up db minio
+  # Then run: npm run dev
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres_data:
+    driver: local
+  minio_data:
+    driver: local
+  redis_data:
+    driver: local
+  n8n_data:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  nyx-network:
+    driver: bridge

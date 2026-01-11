@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nyx.fullname" . }}-config
+  labels:
+    {{- include "nyx.labels" . | nindent 4 }}
+data:
+  # Non-sensitive configuration values
+  NODE_ENV: {{ .Values.backend.env.NODE_ENV | quote }}
+  CORS_ORIGIN: {{ .Values.backend.env.CORS_ORIGIN | quote }}
+  REQUIRE_INTR_HEADER: {{ .Values.backend.env.REQUIRE_INTR_HEADER | quote }}
+  PORT: {{ .Values.backend.port | quote }}
+  
+  # MinIO configuration
+  {{- if .Values.minio.enabled }}
+  MINIO_BUCKET: {{ .Values.minio.bucketName | quote }}
+  MINIO_ENDPOINT: "{{ include "nyx.fullname" . }}-minio:9000"
+  {{- end }}
+  
+  # LLM configuration
+  {{- if .Values.llm.enabled }}
+  LLM_MODEL_NAME: {{ .Values.llm.modelName | quote }}
+  LLM_MAX_TOKENS: {{ .Values.llm.maxTokens | quote }}
+  LLM_TEMPERATURE: {{ .Values.llm.temperature | quote }}
+  LLM_SERVICE_URL: "http://{{ include "nyx.fullname" . }}-llm:8000"
+  {{- end }}
+  
+  # n8n configuration
+  {{- if .Values.n8n.enabled }}
+  N8N_URL: "http://{{ include "nyx.fullname" . }}-n8n:5678"
+  {{- end }}
+  
+  # RBAC configuration (JSON serialized)
+  RBAC_PERMISSIONS: |
+    {{- .Values.rbac.permissions | toJson | nindent 4 }}

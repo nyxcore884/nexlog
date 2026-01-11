@@ -1,0 +1,19 @@
+{{- if .Values.llm.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nyx.fullname" . }}-llm
+  labels:
+    {{- include "nyx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: llm
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8000
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "nyx.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: llm
+{{- end }}

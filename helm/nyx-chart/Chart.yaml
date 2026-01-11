@@ -1,0 +1,32 @@
+apiVersion: v2
+name: nyx
+description: NYX Cognitive Core – Self-driving inventory platform with AI-powered reconciliation
+type: application
+version: 0.3.0
+appVersion: "1.0.0"
+
+keywords:
+  - inventory
+  - AI
+  - supply-chain
+  - reconciliation
+  - drone-scan
+  - AI-risk-scoring
+
+maintainers:
+  - name: NYX Team
+    email: team@nyx.io
+
+dependencies:
+  - name: postgresql
+    version: "12.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: minio
+    version: "12.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: minio.enabled
+  - name: redis
+    version: "17.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
